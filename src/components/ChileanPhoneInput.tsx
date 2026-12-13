@@ -33,7 +33,7 @@ export default function ChileanPhoneInput({
 }: {
   id: string;
   name: string;
-  onValueChange: () => void;
+  onValueChange: (digits: string) => void;
   error?: string;
 }) {
   const [digits, setDigits] = useState("");
@@ -55,7 +55,7 @@ export default function ChileanPhoneInput({
 
     if (nextDigits !== digits) {
       setDigits(nextDigits);
-      onValueChange();
+      onValueChange(nextDigits);
     }
   }
 

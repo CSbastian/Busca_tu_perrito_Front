@@ -15,9 +15,11 @@ export function useReportForm() {
     useState<ReturnType<typeof validateReportIssue>>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [reportId, setReportId] = useState<string | null>(null);
   const submitInProgress = useRef(false);
   const [location, setLocation] = useState("");
+  const autoFilledLocation = useRef(false);
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -59,9 +61,13 @@ export function useReportForm() {
     setCoordinates(point);
     clearFieldError("coordinates");
     setReportId(null);
-    if (point && !location.trim()) {
+    if (autoFilledLocation.current || !location.trim()) {
+      autoFilledLocation.current = point !== null;
+      if (point) clearFieldError("location");
       setLocation(
-        `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`,
+        point
+          ? `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`
+          : "",
       );
     }
   }
@@ -82,6 +88,10 @@ export function useReportForm() {
         message: "No pudimos leer la foto. Selecciona otra imagen.",
       };
       setFieldError(issue);
+      if (issue.field === "contactPhone" || issue.field === "contactName") {
+        setContactOpen(true);
+        return;
+      }
       const target =
         issue.field === "image"
           ? uploadButtonRef.current
@@ -142,6 +152,7 @@ export function useReportForm() {
   }
 
   function handleLocationChange(event: ChangeEvent<HTMLInputElement>) {
+    autoFilledLocation.current = false;
     setLocation(event.target.value);
   }
 
@@ -177,6 +188,8 @@ export function useReportForm() {
     fieldError,
     clearFieldError,
     isSubmitting,
+    contactOpen,
+    setContactOpen,
     reportId,
     location,
     coordinates,
