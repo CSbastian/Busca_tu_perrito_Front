@@ -10,11 +10,37 @@ function validReport() {
   data.set("image", new File(["fixture"], "dog.png", { type: "image/png" }));
   data.set("location", "Providencia, plaza de referencia");
   data.set("description", "Perrito café con collar azul");
+  data.set("latitude", "-33.4489");
+  data.set("longitude", "-70.6693");
   return data;
 }
 
 test("accepts a report without optional contact", () => {
   const data = validReport();
+  assert.equal(validateReport(data), null);
+});
+
+test("requires a confirmed geographic point and accepts zero coordinates", () => {
+  for (const [latitude, longitude] of [
+    [null, null],
+    ["0", null],
+    [null, "0"],
+    ["", ""],
+    ["nan", "0"],
+    ["0", "Infinity"],
+    ["91", "0"],
+    ["0", "181"],
+  ]) {
+    const data = validReport();
+    if (latitude === null) data.delete("latitude");
+    else data.set("latitude", latitude);
+    if (longitude === null) data.delete("longitude");
+    else data.set("longitude", longitude);
+    assert.equal(validateReportIssue(data)?.field, "coordinates");
+  }
+  const data = validReport();
+  data.set("latitude", "0");
+  data.set("longitude", "0");
   assert.equal(validateReport(data), null);
 });
 

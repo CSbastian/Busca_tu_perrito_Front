@@ -5,6 +5,7 @@ import { ApiError } from "@/services/api.client";
 import { describeApiError, isImageApiError } from "@/services/api-errors";
 import { validateReportIssue } from "@/validation/report.validation";
 import { validateImage } from "@/validation/image.validation";
+import type { Coordinates } from "@/types/location";
 
 export function useReportForm() {
   const [file, setFile] = useState<File | null>(null);
@@ -17,20 +18,10 @@ export function useReportForm() {
   const [reportId, setReportId] = useState<string | null>(null);
   const submitInProgress = useRef(false);
   const [location, setLocation] = useState("");
-  const [isLocating, setIsLocating] = useState(false);
-  const [locationMessage, setLocationMessage] = useState("");
-  const [locationError, setLocationError] = useState(false);
+  const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
   const uploadButtonRef = useRef<HTMLButtonElement>(null);
-  const locationRequest = useRef(0);
-
-  useEffect(
-    () => () => {
-      locationRequest.current += 1;
-    },
-    [],
-  );
 
   useEffect(() => {
     if (!previewUrl) return;
@@ -64,53 +55,26 @@ export function useReportForm() {
     setPreviewUrl(URL.createObjectURL(selected));
   }
 
-  function detectLocation() {
-    if (isLocating || isSubmitting) return;
+  function handleCoordinatesChange(point: Coordinates | null) {
+    setCoordinates(point);
+    clearFieldError("coordinates");
     setReportId(null);
-    setLocationError(false);
-    if (!window.isSecureContext || !navigator.geolocation) {
-      setLocationError(true);
-      setLocationMessage(
-        "La ubicación no está disponible. Usa HTTPS o localhost, o escribe el lugar manualmente.",
+    if (point && !location.trim()) {
+      setLocation(
+        `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`,
       );
-      return;
     }
-
-    setIsLocating(true);
-    setLocationMessage("Detectando tu ubicación…");
-    const request = ++locationRequest.current;
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (request !== locationRequest.current) return;
-        setLocation(
-          `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`,
-        );
-        setLocationMessage(
-          `Ubicación actual detectada (precisión aproximada: ${Math.round(coords.accuracy)} m). Puedes editarla si encontraste al perrito en otro lugar.`,
-        );
-        setIsLocating(false);
-      },
-      ({ code }) => {
-        if (request !== locationRequest.current) return;
-        setLocationError(true);
-        setLocationMessage(
-          code === 1
-            ? "No se autorizó el acceso a la ubicación. Puedes habilitarlo en el navegador o escribir el lugar manualmente."
-            : code === 3
-              ? "La detección tardó demasiado. Reintenta o escribe el lugar manualmente."
-              : "No pudimos detectar tu ubicación. Reintenta o escribe el lugar manualmente.",
-        );
-        setIsLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
-    );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitInProgress.current || isLocating || reportId !== null) return;
+    if (submitInProgress.current || reportId !== null) return;
     const data = new FormData(event.currentTarget);
     if (file) data.set("image", file);
+    if (coordinates) {
+      data.set("latitude", String(coordinates.latitude));
+      data.set("longitude", String(coordinates.longitude));
+    }
     const validationError = validateReportIssue(data);
     if (validationError || !imageReady) {
       const issue = validationError ?? {
@@ -179,8 +143,6 @@ export function useReportForm() {
 
   function handleLocationChange(event: ChangeEvent<HTMLInputElement>) {
     setLocation(event.target.value);
-    setLocationMessage("");
-    setLocationError(false);
   }
 
   function handleImageLoad() {
@@ -217,9 +179,8 @@ export function useReportForm() {
     isSubmitting,
     reportId,
     location,
-    isLocating,
-    locationMessage,
-    locationError,
+    coordinates,
+    handleCoordinatesChange,
     cameraRef,
     uploadRef,
     uploadButtonRef,
@@ -228,7 +189,6 @@ export function useReportForm() {
     handleSubmit,
     handleFormChange,
     handleLocationChange,
-    detectLocation,
     handleImageChange,
     handleImageLoad,
     handleImageError,

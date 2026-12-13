@@ -6,6 +6,10 @@ Next.js actúa como pasarela entre el navegador y la API de FastAPI.
 Base: React, Next.js (App Router), TypeScript y Tailwind CSS.
 Incluye inicio, búsqueda por imagen, publicación de reportes y detalle de cada
 reporte.
+El formulario de reporte exige confirmar coordenadas con GPS o seleccionando
+un punto en un mapa Leaflet. La descripción del lugar sigue siendo texto libre.
+Los mapas de OpenStreetMap se descargan directamente desde el navegador; la
+pasarela y FastAPI reciben las coordenadas, sin consultar servicios cartográficos.
 Los comandos usan Webpack por compatibilidad con el entorno Windows verificado.
 
 ## Ejecutar

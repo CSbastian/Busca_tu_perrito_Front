@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import ChileanPhoneInput from "@/components/ChileanPhoneInput";
 import Icon from "@/components/Icon";
+import LocationPicker from "@/components/LocationPicker";
 import { useReportForm } from "@/hooks/useReportForm";
 import { acceptedImageTypes } from "@/validation/image.validation";
 
@@ -38,9 +39,8 @@ function ReportForm({
     isSubmitting,
     reportId,
     location,
-    isLocating,
-    locationMessage,
-    locationError,
+    coordinates,
+    handleCoordinatesChange,
     cameraRef,
     uploadRef,
     uploadButtonRef,
@@ -49,7 +49,6 @@ function ReportForm({
     handleSubmit,
     handleFormChange,
     handleLocationChange,
-    detectLocation,
     handleImageChange,
     handleImageLoad,
     handleImageError,
@@ -123,7 +122,7 @@ function ReportForm({
           <label htmlFor="report-location" className="block font-semibold">
             Dónde lo encontraste
           </label>
-          <div className="grid grid-cols-1 gap-x-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <div>
             <input
               autoFocus={focusFirstField}
               id="report-location"
@@ -133,20 +132,11 @@ function ReportForm({
               aria-describedby={`report-location-help${fieldError?.field === "location" ? " report-location-error" : ""}`}
               value={location}
               onChange={handleLocationChange}
-              disabled={isLocating}
               required
               maxLength={200}
               placeholder="Comuna y calle o lugar de referencia"
               className={`${fieldClassName} min-w-0 flex-1 disabled:opacity-50`}
             />
-            <button
-              type="button"
-              onClick={detectLocation}
-              disabled={isLocating}
-              className="mt-2 min-h-11 justify-self-start rounded-ui border border-input-border bg-soft px-4 py-3 text-sm font-semibold text-accent-hover transition-colors duration-150 hover:bg-soft-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent disabled:opacity-50"
-            >
-              {isLocating ? "Detectando…" : "Detectar"}
-            </button>
           </div>
           {fieldError?.field === "location" ? (
             <p
@@ -157,13 +147,34 @@ function ReportForm({
               {fieldError.message}
             </p>
           ) : null}
-          <p
-            id="report-location-help"
-            role={locationError ? "alert" : "status"}
-            className={`report-location-feedback text-sm ${locationError ? "text-red-700" : "text-muted"}`}
-          >
-            {locationMessage}
+          <p id="report-location-help" className="mt-2 text-sm text-muted">
+            El lugar será público. Confirma un punto en el mapa para que el
+            reporte aparezca en búsquedas cercanas. Es obligatorio.
           </p>
+          <div
+            data-report-field="coordinates"
+            tabIndex={-1}
+            aria-describedby={
+              fieldError?.field === "coordinates"
+                ? "report-coordinates-error"
+                : undefined
+            }
+          >
+            <LocationPicker
+              value={coordinates}
+              onChange={handleCoordinatesChange}
+              disabled={isSubmitting}
+            />
+            {fieldError?.field === "coordinates" ? (
+              <p
+                id="report-coordinates-error"
+                role="alert"
+                className="mt-2 text-sm text-red-700"
+              >
+                {fieldError.message}
+              </p>
+            ) : null}
+          </div>
         </div>
         <div className="report-photo">
           <p id="report-photo-label" className="font-semibold">
@@ -349,7 +360,7 @@ function ReportForm({
         </p>
         <button
           type="submit"
-          disabled={!imageReady || isSubmitting || isLocating}
+          disabled={!imageReady || isSubmitting}
           className="button-primary report-submit"
         >
           {isSubmitting ? "Procesando…" : "Publicar reporte"}
