@@ -211,13 +211,7 @@ export default function LocationPicker({
                 : "Haz clic en el lugar o mueve el marcador. Confirma el punto para usarlo."}
           </p>
           <LocationMap value={draft} onSelect={setDraft} />
-          <div
-            className={
-              onReportActivity
-                ? "mt-3 flex flex-wrap items-center gap-x-4 gap-y-1"
-                : "mt-3 flex flex-wrap gap-3"
-            }
-          >
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
             {reviewing ? (
               <button
                 type="button"
@@ -231,11 +225,7 @@ export default function LocationPicker({
                 <button
                   type="button"
                   disabled={!draft || isLocating}
-                  className={
-                    onReportActivity
-                      ? "button-primary sm:max-w-fit"
-                      : "button-secondary"
-                  }
+                  className="button-primary sm:max-w-fit"
                   onClick={() => {
                     onChange(draft);
                     closeMap();

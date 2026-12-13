@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { searchReportsByImage } from "@/services/searches.api";
 import type { ReportSearchMatch } from "@/services/searches.api";
@@ -52,38 +52,70 @@ export function useSearchForm() {
   const [imageError, setImageError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
+  const [checkingPhoto, setCheckingPhoto] = useState(false);
+  const candidate = useRef<string | null>(null);
   const searchInProgress = useRef(false);
 
+  function discardCandidate() {
+    if (candidate.current) URL.revokeObjectURL(candidate.current);
+    candidate.current = null;
+  }
+
+  useEffect(() => discardCandidate, []);
+
   function clearImage() {
+    discardCandidate();
+    setCheckingPhoto(false);
     updateSearch({ ...search, file: null, previewUrl: null, matches: null });
     if (inputRef.current) inputRef.current.value = "";
   }
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0];
     if (!selected) return;
 
+    event.target.value = "";
+    discardCandidate();
     setError(null);
     setImageError(null);
 
     const imageError = validateImage(selected);
+    const retained = file ? " Se conserva la foto anterior." : "";
     if (imageError) {
-      clearImage();
-      setImageError(imageError);
+      setCheckingPhoto(false);
+      setImageError(imageError + retained);
       return;
     }
 
+    // Keep the current preview and matches until the replacement decodes.
+    const url = URL.createObjectURL(selected);
+    candidate.current = url;
+    setCheckingPhoto(true);
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      if (candidate.current !== url) return;
+      discardCandidate();
+      setCheckingPhoto(false);
+      setImageError("No pudimos leer la foto. Elige otra imagen." + retained);
+      return;
+    }
+    if (candidate.current !== url) return;
+    candidate.current = null;
+    setCheckingPhoto(false);
     updateSearch({
       ...search,
       file: selected,
-      previewUrl: URL.createObjectURL(selected),
+      previewUrl: url,
       matches: null,
     });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (searchInProgress.current) return;
+    if (searchInProgress.current || candidate.current) return;
     if (!file || !isImageReady) {
       setImageError("Selecciona una imagen válida antes de buscar.");
       return;
@@ -96,6 +128,7 @@ export function useSearchForm() {
     }
 
     searchInProgress.current = true;
+    setImageError(null);
     setIsSearching(true);
     setError(null);
     const pendingSearch = { ...search, matches: null };
@@ -157,6 +190,7 @@ export function useSearchForm() {
     fileName: file?.name ?? null,
     previewUrl,
     isImageReady,
+    checkingPhoto,
     error,
     imageError,
     isSearching,
