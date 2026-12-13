@@ -10,6 +10,10 @@ El formulario de reporte exige confirmar coordenadas con GPS o seleccionando
 un punto en un mapa Leaflet. La descripción del lugar sigue siendo texto libre.
 Los mapas de OpenStreetMap se descargan directamente desde el navegador; la
 pasarela y FastAPI reciben las coordenadas, sin consultar servicios cartográficos.
+En Buscar, «Ubicación y radio» permite elegir 2, 5, 10 o 20 km alrededor de un
+punto confirmado. «Sin filtro» busca también reportes sin coordenadas. La foto,
+los resultados y el filtro se conservan al navegar al detalle y volver durante
+la visita; recargar la página reinicia la búsqueda.
 Los comandos usan Webpack por compatibilidad con el entorno Windows verificado.
 
 ## Ejecutar

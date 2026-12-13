@@ -4,17 +4,22 @@ import { searchReportsByImage } from "@/services/searches.api";
 import type { ReportSearchMatch } from "@/services/searches.api";
 import { describeApiError, isImageApiError } from "@/services/api-errors";
 import { validateImage } from "@/validation/image.validation";
+import type { Coordinates } from "@/types/location";
 
 type SearchSnapshot = {
   file: File | null;
   previewUrl: string | null;
   matches: ReportSearchMatch[] | null;
+  coordinates: Coordinates | null;
+  radiusKm: number | null;
 };
 
 const emptySearch: SearchSnapshot = {
   file: null,
   previewUrl: null,
   matches: null,
+  coordinates: null,
+  radiusKm: null,
 };
 let search = emptySearch;
 const listeners = new Set<() => void>();
@@ -36,11 +41,12 @@ function updateSearch(next: SearchSnapshot) {
 
 export function useSearchForm() {
   const inputRef = useRef<HTMLInputElement>(null);
-  const { file, previewUrl, matches } = useSyncExternalStore(
-    subscribe,
-    () => search,
-    () => emptySearch,
-  );
+  const { file, previewUrl, matches, coordinates, radiusKm } =
+    useSyncExternalStore(
+      subscribe,
+      () => search,
+      () => emptySearch,
+    );
   const [readyPreview, setReadyPreview] = useState<string | null>(null);
   const isImageReady = previewUrl !== null && readyPreview === previewUrl;
   const [imageError, setImageError] = useState<string | null>(null);
@@ -49,7 +55,7 @@ export function useSearchForm() {
   const searchInProgress = useRef(false);
 
   function clearImage() {
-    updateSearch(emptySearch);
+    updateSearch({ ...search, file: null, previewUrl: null, matches: null });
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -68,6 +74,7 @@ export function useSearchForm() {
     }
 
     updateSearch({
+      ...search,
       file: selected,
       previewUrl: URL.createObjectURL(selected),
       matches: null,
@@ -81,14 +88,24 @@ export function useSearchForm() {
       setImageError("Selecciona una imagen válida antes de buscar.");
       return;
     }
+    if (radiusKm !== null && !coordinates) {
+      setError(
+        "Confirma un punto en el mapa o usa tu ubicación para buscar por radio.",
+      );
+      return;
+    }
 
     searchInProgress.current = true;
     setIsSearching(true);
     setError(null);
-    const pendingSearch = { file, previewUrl, matches: null };
+    const pendingSearch = { ...search, matches: null };
     updateSearch(pendingSearch);
     try {
-      const results = await searchReportsByImage(file);
+      const filter =
+        radiusKm !== null && coordinates
+          ? { ...coordinates, radiusKm }
+          : undefined;
+      const results = await searchReportsByImage(file, filter);
       if (search === pendingSearch) {
         updateSearch({ ...pendingSearch, matches: results });
       }
@@ -113,6 +130,16 @@ export function useSearchForm() {
     setReadyPreview(previewUrl);
   }
 
+  function handleCoordinatesChange(point: Coordinates | null) {
+    updateSearch({ ...search, coordinates: point, matches: null });
+    setError(null);
+  }
+
+  function handleRadiusChange(radius: number | null) {
+    updateSearch({ ...search, radiusKm: radius, matches: null });
+    setError(null);
+  }
+
   function handleImageError() {
     clearImage();
     setImageError("No pudimos leer esta imagen. Selecciona otro archivo.");
@@ -134,6 +161,10 @@ export function useSearchForm() {
     imageError,
     isSearching,
     matches,
+    coordinates,
+    radiusKm,
+    handleCoordinatesChange,
+    handleRadiusChange,
     handleSubmit,
     handleFileChange,
     handleImageLoad,

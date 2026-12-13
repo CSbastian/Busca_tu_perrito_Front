@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import Icon from "@/components/Icon";
+import LocationPicker from "@/components/LocationPicker";
 import { useSearchForm } from "@/hooks/useSearchForm";
 import { acceptedImageTypes } from "@/validation/image.validation";
 
@@ -17,6 +18,10 @@ export default function SearchByImageForm() {
     imageError,
     isSearching,
     matches,
+    coordinates,
+    radiusKm,
+    handleCoordinatesChange,
+    handleRadiusChange,
     handleSubmit,
     handleFileChange,
     handleImageLoad,
@@ -97,7 +102,8 @@ export default function SearchByImageForm() {
         <button
           type="button"
           aria-expanded={showFilters}
-          aria-controls="search-filters-preview"
+          aria-controls="search-geographic-filter"
+          disabled={isSearching}
           onClick={() => setShowFilters((shown) => !shown)}
           className="inline-flex min-h-11 items-center gap-2 rounded-ui text-sm text-muted transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
         >
@@ -105,60 +111,49 @@ export default function SearchByImageForm() {
             name="arrow"
             className={`h-4 w-4 ${showFilters ? "-rotate-90" : "rotate-90"}`}
           />
-          <span className="underline underline-offset-4">Filtros</span>
-          <span>· Próximamente</span>
+          <span className="underline underline-offset-4">
+            Ubicación y radio
+          </span>
+          <span>{radiusKm === null ? "· Sin filtro" : `· ${radiusKm} km`}</span>
         </button>
         <div
-          id="search-filters-preview"
+          id="search-geographic-filter"
           hidden={!showFilters}
           className="mt-2 border-t border-line pt-4"
         >
-          <p id="search-filters-preview-help" className="text-sm text-muted">
-            Vista previa. Estos filtros aún no están disponibles y no se aplican
-            a la búsqueda.
-          </p>
-          <fieldset
-            disabled
-            aria-describedby="search-filters-preview-help"
-            className="mt-4 grid gap-5 sm:grid-cols-2"
-          >
-            <legend className="sr-only">Filtros previstos</legend>
-            <fieldset>
-              <legend className="text-sm font-semibold text-muted">
-                Radio de búsqueda
-              </legend>
-              <div className="mt-2 grid grid-cols-4 gap-2 opacity-60">
-                {[2, 5, 10, 20].map((radius) => (
-                  <label
-                    key={radius}
-                    className="flex min-h-11 cursor-not-allowed items-center justify-center rounded-ui border border-input-border bg-surface px-2 text-sm text-muted"
-                  >
-                    <input
-                      type="radio"
-                      name="previewRadius"
-                      value={radius}
-                      className="sr-only"
-                    />
-                    {radius} km
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <div>
-              <label
-                htmlFor="search-breed-preview"
-                className="block text-sm font-semibold text-muted"
-              >
-                Raza
-              </label>
-              <select
-                id="search-breed-preview"
-                className="mt-2 min-h-11 w-full cursor-not-allowed rounded-ui border border-input-border bg-surface px-3 py-2 text-base text-muted opacity-60"
-              >
-                <option>Cualquier raza</option>
-              </select>
+          <fieldset disabled={isSearching}>
+            <legend className="text-sm font-semibold">Radio de búsqueda</legend>
+            <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {[null, 2, 5, 10, 20].map((radius) => (
+                <label
+                  key={radius ?? "all"}
+                  className={`flex min-h-11 cursor-pointer items-center justify-center rounded-ui border px-2 text-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${radiusKm === radius ? "border-accent bg-soft font-semibold text-accent-hover" : "border-input-border bg-surface text-ink"}`}
+                >
+                  <input
+                    type="radio"
+                    name="radiusSelection"
+                    value={radius ?? "all"}
+                    checked={radiusKm === radius}
+                    onChange={() => handleRadiusChange(radius)}
+                    className="sr-only"
+                  />
+                  {radius === null ? "Sin filtro" : `${radius} km`}
+                </label>
+              ))}
             </div>
           </fieldset>
+          <p className="mt-3 text-sm text-muted">
+            {radiusKm === null
+              ? "Se buscará en todos los reportes, incluidos los que no tienen un punto en el mapa."
+              : "Elige el centro de búsqueda. Solo se incluirán reportes con un punto confirmado dentro del radio."}
+          </p>
+          {radiusKm !== null ? (
+            <LocationPicker
+              value={coordinates}
+              onChange={handleCoordinatesChange}
+              disabled={isSearching}
+            />
+          ) : null}
         </div>
       </div>
 
