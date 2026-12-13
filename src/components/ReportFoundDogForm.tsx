@@ -99,8 +99,9 @@ export default function ReportFoundDogForm() {
     try {
       await reportFoundDog(data);
       setSubmitted(true);
-    } catch {
-      setError("No pudimos procesar el reporte. Conservamos los datos para que puedas reintentar.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "No pudimos procesar el reporte. Conservamos los datos para que puedas reintentar.";
+      setError(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -108,7 +109,7 @@ export default function ReportFoundDogForm() {
 
   return (
     <form onSubmit={handleSubmit} onChange={() => setSubmitted(false)} aria-busy={isSubmitting} aria-describedby={`report-demo${error ? " report-error" : ""}`} className="btp-form">
-      <p id="report-demo" className="mb-6 max-w-prose text-sm text-muted">La ubicación, la foto y la descripción son obligatorias. Modo demostración: los datos y la foto no se envían ni se guardan. No se publicará un reporte real.</p>
+      <p id="report-demo" className="mb-6 max-w-prose text-sm text-muted">La ubicación, la foto y la descripción son obligatorias para registrar al perrito encontrado.</p>
       <fieldset disabled={isSubmitting} className="report-fields disabled:opacity-60">
         <legend className="sr-only">Datos del perrito encontrado</legend>
         <div className="report-location">
@@ -161,10 +162,10 @@ export default function ReportFoundDogForm() {
       </fieldset>
       {error ? <p id="report-error" role="alert" className="mt-4 text-sm text-red-700">{error}</p> : null}
       <button type="submit" disabled={!imageReady || isSubmitting || isLocating} className="button-primary mt-6">
-        {isSubmitting ? "Procesando…" : "Simular envío de reporte"}
+        {isSubmitting ? "Enviando reporte…" : "Publicar reporte"}
       </button>
       <p role="status" className="form-feedback">
-        {isSubmitting ? "Procesando el reporte de demostración…" : submitted ? "Simulación completada. No se ha guardado ni publicado ningún reporte." : null}
+        {isSubmitting ? "Enviando el reporte y calculando vector visual..." : submitted ? "¡Reporte publicado con éxito! Ya está disponible en la base de datos." : null}
       </p>
     </form>
   );

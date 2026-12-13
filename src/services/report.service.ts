@@ -26,10 +26,38 @@ export function validateReport(data: FormData): string | null {
   return null;
 }
 
-export async function reportFoundDog(data: FormData): Promise<void> {
+export type ReportResult = {
+  id: string;
+  location: string;
+  description: string;
+  contactName: string | null;
+  contactPhone: string | null;
+  imageUrl: string;
+  createdAt: string;
+};
+
+export async function reportFoundDog(data: FormData): Promise<ReportResult> {
   const error = validateReport(data);
   if (error) throw new Error(error);
 
-  // shortcut: local simulation without persistence, replace when the reports API is available.
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+  const response = await fetch(`${baseUrl}/api/v1/reports`, {
+    method: "POST",
+    body: data,
+  });
+
+  if (!response.ok) {
+    let message = "No pudimos procesar el reporte.";
+    try {
+      const errorJson = await response.json();
+      if (errorJson?.error?.message) {
+        message = errorJson.error.message;
+      }
+    } catch {
+      // Ignora fallo de parsing json si la respuesta es texto plano
+    }
+    throw new Error(message);
+  }
+
+  return response.json();
 }

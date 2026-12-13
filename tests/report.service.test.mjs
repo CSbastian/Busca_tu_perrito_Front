@@ -10,10 +10,22 @@ function validReport() {
   return data;
 }
 
-test("accepts a report without optional contact and completes the simulation", async () => {
+test("accepts a report without optional contact and posts it to the API", async (t) => {
   const data = validReport();
   assert.equal(validateReport(data), null);
-  await assert.doesNotReject(reportFoundDog(data));
+  const apiResult = { id: "r1", location: "Providencia", description: "x", contactName: null, contactPhone: null, imageUrl: "/api/v1/reports/r1/image", createdAt: "2026-01-01T00:00:00Z" };
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(apiResult), { status: 201 }));
+  const result = await reportFoundDog(data);
+  assert.equal(result.id, "r1");
+  assert.equal(fetchMock.mock.callCount(), 1);
+  const [url, init] = fetchMock.mock.calls[0].arguments;
+  assert.match(String(url), /\/api\/v1\/reports$/);
+  assert.equal(init.method, "POST");
+});
+
+test("surfaces the API error message when the report fails", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ error: { message: "Imagen inválida" } }), { status: 422 }));
+  await assert.rejects(reportFoundDog(validReport()), /Imagen inválida/);
 });
 
 test("rejects missing, empty, oversized or unsupported photos", () => {
