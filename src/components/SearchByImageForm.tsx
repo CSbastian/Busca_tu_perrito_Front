@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { searchByImageDetections } from "@/services/search.service";
-import type { SearchMatch, SearchResult } from "@/services/search.service";
+import { searchByImage } from "@/services/search.service";
+import type { BoundingBox, SearchDetection, SearchResult } from "@/services/search.service";
 import Icon from "@/components/Icon";
 
 const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
@@ -17,7 +17,7 @@ function DogCropThumbnail({
   label,
 }: {
   imageUrl: string;
-  bbox: [number, number, number, number] | null;
+  bbox: BoundingBox | null;
   label: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -70,8 +70,11 @@ export default function SearchByImageForm() {
   const [isImageReady, setIsImageReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
+  // Resultado con candidatos (nunca uno que pida selección).
   const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
-  const [selectedDetectionIndex, setSelectedDetectionIndex] = useState<number | null>(null);
+  // Perros detectados cuando la foto trae varios; se conservan para cambiar de perro.
+  const [dogs, setDogs] = useState<SearchDetection[] | null>(null);
+  const [selectedDogIndex, setSelectedDogIndex] = useState<number | null>(null);
   const [radiusKm, setRadiusKm] = useState(5);
   const [breed, setBreed] = useState("");
 
@@ -83,12 +86,17 @@ export default function SearchByImageForm() {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
+  function resetSearch() {
+    setSearchResult(null);
+    setDogs(null);
+    setSelectedDogIndex(null);
+  }
+
   function clearImage(resetInput = true) {
     setFile(null);
     setPreviewUrl(null);
     setIsImageReady(false);
-    setSearchResult(null);
-    setSelectedDetectionIndex(null);
+    resetSearch();
     if (resetInput && inputRef.current) inputRef.current.value = "";
   }
 
@@ -121,15 +129,21 @@ export default function SearchByImageForm() {
       return;
     }
 
+    resetSearch();
+    await runSearch(file, null);
+  }
+
+  async function runSearch(target: File, dog: SearchDetection | null) {
     setIsSearching(true);
     setError(null);
-    setSearchResult(null);
-    setSelectedDetectionIndex(null);
     try {
-      const result = await searchByImageDetections(file, { radiusKm, breed: breed || null });
-      setSearchResult(result);
-      if (result.detections.length > 1) {
-        setSelectedDetectionIndex(result.detections[0].detectionIndex);
+      const result = await searchByImage(target, { radiusKm, breed: breed || null }, dog?.bbox ?? null);
+      if (result.requiresSelection) {
+        // Varios perros: no hay candidatos todavía; se pregunta cuál buscar.
+        setDogs(result.detections);
+        setSearchResult(null);
+      } else {
+        setSearchResult(result);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "No pudimos realizar la búsqueda. Inténtalo de nuevo.";
@@ -139,15 +153,20 @@ export default function SearchByImageForm() {
     }
   }
 
-  const detections = searchResult?.detections ?? [];
-  const hasMultipleDogs = detections.length > 1;
+  async function handleSelectDog(dog: SearchDetection) {
+    if (!file || isSearching || !dog.bbox) return;
+    setSelectedDogIndex(dog.detectionIndex);
+    setSearchResult(null);
+    await runSearch(file, dog);
+  }
+
+  const isSelecting = dogs !== null && selectedDogIndex === null;
+  const activeMatches = searchResult?.matches ?? null;
   // Sin bbox, la IA usó la foto completa porque no reconoció un perro claro.
-  const noDogDetected = detections.length > 0 && detections.every((d) => d.bbox === null);
-  const activeMatches: SearchMatch[] | null = searchResult
-    ? hasMultipleDogs && selectedDetectionIndex !== null
-      ? detections.find((d) => d.detectionIndex === selectedDetectionIndex)?.matches ?? searchResult.matches
-      : searchResult.matches
-    : null;
+  const noDogDetected =
+    searchResult !== null &&
+    searchResult.detections.length > 0 &&
+    searchResult.detections.every((d) => d.bbox === null);
 
   return (
     <form onSubmit={handleSubmit} aria-busy={isSearching} className="btp-form">
@@ -202,7 +221,7 @@ export default function SearchByImageForm() {
             {radiusOptions.map((radius) => (
               <label key={radius} className={isSearching ? "cursor-not-allowed" : "cursor-pointer"}>
                 <input type="radio" name="radiusKm" value={radius} checked={radiusKm === radius}
-                  onChange={() => { setRadiusKm(radius); setSearchResult(null); setSelectedDetectionIndex(null); }} className="peer sr-only" />
+                  onChange={() => { setRadiusKm(radius); resetSearch(); }} className="peer sr-only" />
                 <span className="flex min-h-11 items-center justify-center rounded-ui border border-input-border bg-surface px-2 py-2 font-semibold text-muted transition-colors duration-150 hover:border-accent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent peer-disabled:opacity-50">{radius} km</span>
               </label>
             ))}
@@ -215,7 +234,7 @@ export default function SearchByImageForm() {
             id="search-breed"
             name="breed"
             value={breed}
-            onChange={(event) => { setBreed(event.target.value); setSearchResult(null); setSelectedDetectionIndex(null); }}
+            onChange={(event) => { setBreed(event.target.value); resetSearch(); }}
             disabled={isSearching}
             className="mt-2 w-full rounded-ui border border-input-border bg-surface px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent disabled:opacity-50"
           >
@@ -230,44 +249,35 @@ export default function SearchByImageForm() {
         <Icon name="search" /> {isSearching ? "Buscando…" : "Buscar perrito"}
       </button>
 
-      {hasMultipleDogs && previewUrl ? (
+      {dogs && previewUrl ? (
         <div className="mt-6 rounded-ui border border-input-border bg-surface p-4">
-          <p className="font-semibold">
-            Detectamos {detections.length} perritos en tu foto. Selecciona cuál quieres buscar:
+          <p id="dog-picker-label" className="font-semibold">
+            {isSelecting
+              ? `Detectamos ${dogs.length} perritos en tu foto. ¿Cuál quieres buscar?`
+              : "Puedes buscar otro perrito de la misma foto:"}
           </p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            {detections.map((detection, idx) => {
-              const isSelected = selectedDetectionIndex === detection.detectionIndex;
+          <div role="group" aria-labelledby="dog-picker-label" className="mt-3 flex flex-wrap gap-3">
+            {dogs.map((dog, idx) => {
+              const isSelected = selectedDogIndex === dog.detectionIndex;
               const label = `Perrito ${idx + 1}`;
               return (
                 <button
-                  key={detection.detectionIndex}
+                  key={dog.detectionIndex}
                   type="button"
-                  onClick={() => setSelectedDetectionIndex(detection.detectionIndex)}
+                  onClick={() => handleSelectDog(dog)}
+                  disabled={isSearching || !dog.bbox}
                   aria-pressed={isSelected}
-                  className={`flex flex-col items-center gap-2 rounded-ui border p-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${
+                  className={`flex flex-col items-center gap-2 rounded-ui border p-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60 ${
                     isSelected
                       ? "border-accent bg-soft text-accent"
                       : "border-input-border bg-surface text-muted hover:border-accent"
                   }`}
                 >
-                  <DogCropThumbnail imageUrl={previewUrl} bbox={detection.bbox} label={label} />
-                  <span>{label}</span>
+                  <DogCropThumbnail imageUrl={previewUrl} bbox={dog.bbox} label={label} />
+                  <span>{isSelected ? `${label} (elegido)` : label}</span>
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => setSelectedDetectionIndex(null)}
-              aria-pressed={selectedDetectionIndex === null}
-              className={`flex min-h-24 items-center justify-center rounded-ui border px-4 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${
-                selectedDetectionIndex === null
-                  ? "border-accent bg-soft text-accent"
-                  : "border-input-border bg-surface text-muted hover:border-accent"
-              }`}
-            >
-              Todos
-            </button>
           </div>
         </div>
       ) : null}
@@ -279,7 +289,11 @@ export default function SearchByImageForm() {
       ) : null}
 
       <div role="status" aria-live="polite" className="form-feedback">
-        {isSearching ? "Buscando coincidencias con IA…" : null}
+        {isSearching
+          ? dogs === null
+            ? "Analizando la foto con IA…"
+            : "Buscando coincidencias del perrito elegido…"
+          : null}
         {activeMatches !== null ? (
           activeMatches.length === 0
             ? "No se encontraron coincidencias visuales en el catálogo. Esto no descarta que tu perrito esté en otro lugar."
