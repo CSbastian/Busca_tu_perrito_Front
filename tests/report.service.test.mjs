@@ -1,17 +1,46 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { validateReport } from "../src/validation/report.validation.ts";
+import {
+  validateReport,
+  validateReportIssue,
+} from "../src/validation/report.validation.ts";
 
 function validReport() {
   const data = new FormData();
   data.set("image", new File(["fixture"], "dog.png", { type: "image/png" }));
   data.set("location", "Providencia, plaza de referencia");
   data.set("description", "Perrito café con collar azul");
+  data.set("latitude", "-33.4489");
+  data.set("longitude", "-70.6693");
   return data;
 }
 
 test("accepts a report without optional contact", () => {
   const data = validReport();
+  assert.equal(validateReport(data), null);
+});
+
+test("requires a confirmed geographic point and accepts zero coordinates", () => {
+  for (const [latitude, longitude] of [
+    [null, null],
+    ["0", null],
+    [null, "0"],
+    ["", ""],
+    ["nan", "0"],
+    ["0", "Infinity"],
+    ["91", "0"],
+    ["0", "181"],
+  ]) {
+    const data = validReport();
+    if (latitude === null) data.delete("latitude");
+    else data.set("latitude", latitude);
+    if (longitude === null) data.delete("longitude");
+    else data.set("longitude", longitude);
+    assert.equal(validateReportIssue(data)?.field, "coordinates");
+  }
+  const data = validReport();
+  data.set("latitude", "0");
+  data.set("longitude", "0");
   assert.equal(validateReport(data), null);
 });
 
@@ -69,4 +98,22 @@ test("accepts empty and complete Chilean phones and rejects partial phones", () 
       "Completa los 9 dígitos del teléfono o deja el campo vacío.",
     );
   }
+});
+
+test("identifies the field to correct while preserving the message contract", () => {
+  for (const [field, value] of [
+    ["location", " "],
+    ["description", " "],
+    ["contactName", "x".repeat(101)],
+    ["contactPhone", "+56 9"],
+  ]) {
+    const data = validReport();
+    data.set(field, value);
+    const issue = validateReportIssue(data);
+    assert.equal(issue.field, field);
+    assert.equal(issue.message, validateReport(data));
+  }
+  const data = validReport();
+  data.delete("image");
+  assert.equal(validateReportIssue(data).field, "image");
 });

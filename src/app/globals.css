@@ -1,4 +1,23 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+.location-map {
+  height: 300px;
+  width: 100%;
+  position: relative;
+  z-index: 0;
+  border-radius: 7px;
+  background: #fff0da;
+}
+.location-map-marker span {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #b45309;
+  box-shadow: 0 0 0 2px #1c1208;
+}
 
 @theme inline {
   --color-canvas: #fffbf5;
@@ -13,7 +32,7 @@
   --color-accent-hover: #92400e;
   --color-mark: #d97706;
   --radius-ui: 7px;
-  --font-heading: var(--font-display), Georgia, serif;
+  --font-heading: var(--font-display), Arial, sans-serif;
 }
 
 :root {
@@ -36,8 +55,11 @@ body {
 
 h1,
 h2 {
-  font-family: var(--font-display), Georgia, serif;
-  font-weight: 400;
+  font-family: var(--font-display), Arial, sans-serif;
+  font-weight: 800;
+}
+h2 {
+  font-weight: 700;
 }
 button,
 input,
@@ -97,6 +119,17 @@ html {
   transition:
     border-color 150ms,
     background-color 150ms;
+}
+.btp-form .button-primary:disabled {
+  background-color: var(--color-soft-strong);
+  color: var(--color-muted);
+  opacity: 1;
+}
+.btp-form :is(input, textarea)[aria-invalid="true"],
+.btp-form .upload-area:has([aria-invalid="true"]),
+.report-photo [aria-invalid="true"] > button,
+.report-contact div:has(> input[type="tel"][aria-invalid="true"]) {
+  border-color: var(--color-red-700);
 }
 .upload-area:hover {
   border-color: #b45309;
@@ -171,17 +204,121 @@ html {
 .contact-fields > * {
   min-width: 0;
 }
+.report-form {
+  margin-top: 20px;
+}
 .report-fields {
   display: grid;
-  gap: var(--layout-gap-sections);
+  min-width: 0;
+  gap: 16px;
+}
+.location-actions > button {
+  flex: 1 1 9rem;
+  min-height: 44px;
+  padding: 8px;
+  font-size: 0.875rem;
 }
 .contact-fields {
   display: grid;
-  gap: var(--layout-gap-fields);
-  margin-top: 16px;
+  gap: 12px;
+  margin-top: 8px;
 }
-.report-contact legend {
-  padding: 0;
+.report-location-feedback:not(:empty) {
+  margin-top: 8px;
+}
+.report-footer {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  border-top: 1px solid var(--color-line);
+  padding-top: 12px;
+}
+.report-footer > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  min-height: 44px;
+}
+@media (max-width: 959px) {
+  .report-footer {
+    margin-top: 12px;
+    padding-top: 4px;
+    gap: 4px;
+  }
+}
+.report-detail-layout {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+.report-detail-content {
+  min-width: 0;
+}
+.report-detail-state {
+  margin-top: 32px;
+  padding-block: 24px;
+  border-block: 1px solid var(--color-line);
+}
+.report-contact-call {
+  width: 100%;
+  max-width: 100%;
+  margin-top: 12px;
+}
+.report-detail-section:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.report-detail-section {
+  border-bottom: 1px solid var(--color-line);
+  padding-bottom: 16px;
+}
+.report-success {
+  margin-top: 32px;
+}
+.report-success-summary {
+  margin-top: var(--layout-gap-fields);
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-help::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    height: 0;
+    opacity: 0;
+    transition:
+      height 250ms ease-out,
+      opacity 200ms ease-out,
+      content-visibility 250ms allow-discrete;
+  }
+  .home-help[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+}
+.button-secondary {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 24px;
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-ui);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font-weight: 700;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
+}
+.button-secondary:hover {
+  background: var(--color-soft);
+  color: var(--color-accent-hover);
+  border-color: var(--color-accent);
+}
+.button-secondary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
 }
 
 @media (min-width: 640px) {
@@ -205,16 +342,63 @@ html {
   .app-main--report {
     max-width: var(--layout-width-report);
   }
-  .report-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .report-detail-layout {
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 40px;
     align-items: start;
   }
-  .report-location,
-  .report-contact {
-    grid-column: 1 / -1;
+  .report-detail-content {
+    border-left: 1px solid var(--color-line);
+    padding-left: 32px;
   }
-  .report-description textarea {
-    min-height: 208px;
+  .report-fields {
+    position: relative;
+    grid-template-columns: 300px minmax(0, 1fr);
+    column-gap: 40px;
+    align-items: start;
+  }
+  .report-fields::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 340px;
+    border-left: 1px solid var(--color-line);
+    pointer-events: none;
+  }
+  .report-photo {
+    grid-column: 1;
+    grid-row: 1 / 4;
+  }
+  .report-location,
+  .report-description,
+  .report-contact {
+    padding-left: 32px;
+  }
+  .report-location {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .report-description {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .report-contact {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .report-footer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 32px;
+  }
+  .report-footer > p {
+    max-width: 440px;
+  }
+  .report-submit {
+    width: auto;
+    margin-left: auto;
+    min-width: 200px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

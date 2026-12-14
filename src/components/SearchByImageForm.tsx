@@ -1,29 +1,49 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
+import AnimatedSection from "@/components/AnimatedSection";
+import LocationPicker from "@/components/LocationPicker";
 import { useSearchForm } from "@/hooks/useSearchForm";
 import { acceptedImageTypes } from "@/validation/image.validation";
 
-const radiusOptions = [2, 5, 10, 20];
-const breedOptions = [
-  "Golden Retriever",
-  "Labrador",
-  "Beagle",
-  "Poodle",
-  "Mestizo / Cruce",
-  "Otra",
-];
+function MatchPhoto({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  const size = "h-24 w-full rounded-ui sm:h-28";
+  return failed ? (
+    <span
+      className={`${size} grid place-items-center bg-soft p-2 text-center text-sm text-muted`}
+    >
+      Foto no disponible
+    </span>
+  ) : (
+    <img
+      src={src}
+      alt="Foto del perrito reportado"
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={`${size} bg-surface object-contain`}
+    />
+  );
+}
 
 export default function SearchByImageForm() {
+  const [showFilters, setShowFilters] = useState(false);
   const {
     inputRef,
     fileName,
     previewUrl,
     isImageReady,
+    checkingPhoto,
     error,
+    imageError,
     isSearching,
     matches,
+    coordinates,
+    radiusKm,
+    handleCoordinatesChange,
+    handleRadiusChange,
     handleSubmit,
     handleFileChange,
     handleImageLoad,
@@ -31,160 +51,312 @@ export default function SearchByImageForm() {
     handleRemoveImage,
   } = useSearchForm();
 
-  return (
-    <form onSubmit={handleSubmit} aria-busy={isSearching} className="btp-form">
-      <label htmlFor="search-image" className="block font-semibold">
-        Foto de tu perrito
-      </label>
-      <p id="image-help" className="mt-2 text-sm text-muted">
-        Una imagen JPG, PNG o WebP. Máximo 5 MB.
-      </p>
-      <div className="upload-area mt-4">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none flex flex-col items-center gap-2"
-        >
-          <Icon name="upload" className="mb-2 h-8 w-8 text-accent" />
-          <span className="font-bold">
-            {fileName !== null ? "Cambiar foto" : "Seleccionar una foto"}
-          </span>
-          <span className="text-sm text-muted">
-            Una foto clara, sin filtros ni recortes excesivos.
-          </span>
-        </div>
-        <input
-          ref={inputRef}
-          id="search-image"
-          name="image"
-          type="file"
-          accept={acceptedImageTypes.join(",")}
-          onChange={handleFileChange}
-          disabled={isSearching}
-          aria-describedby={`image-help${error ? " search-error" : ""}`}
-          aria-invalid={error ? true : undefined}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-        />
-      </div>
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const filterPanel = useRef<HTMLDivElement>(null);
+  const centerHelp = useRef<HTMLParagraphElement>(null);
+  const [reusedCenter, setReusedCenter] = useState(false);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const needsCenter = radiusKm !== null && !coordinates;
 
-      {fileName !== null && previewUrl ? (
-        <figure className="mt-6">
-          <img
-            key={previewUrl}
-            src={previewUrl}
-            alt="Vista previa de la foto seleccionada para buscar"
-            onLoad={handleImageLoad}
-            onError={handleImageError}
-            className="h-56 w-full rounded-ui bg-soft object-contain"
+  function selectRadius(radius: number | null) {
+    setReusedCenter(radius !== null && coordinates !== null);
+    handleRadiusChange(radius);
+  }
+
+  function chooseCenter() {
+    setShowFilters(true);
+    requestAnimationFrame(async () => {
+      const panel = filterPanel.current;
+      const help = centerHelp.current;
+      if (!panel || !help || panel.inert) return;
+      help.focus({ preventScroll: true });
+      // Wait for the expanded layout before positioning the location controls.
+      await Promise.allSettled(
+        panel.getAnimations().map((motion) => motion.finished),
+      );
+      if (document.activeElement === help && !panel.inert) {
+        help.scrollIntoView({ block: "center" });
+      }
+    });
+  }
+
+  useEffect(() => {
+    if (imageError) inputRef.current?.focus();
+    else if (error) errorRef.current?.focus();
+  }, [error, imageError, inputRef]);
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      aria-busy={isSearching || checkingPhoto}
+      className="btp-form [overflow-wrap:anywhere]"
+    >
+      <AnimatedSection>
+        <div className="upload-area">
+          <div
+            className={`pointer-events-none grid w-full min-w-0 items-center gap-2 ${previewUrl ? "sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-x-6 sm:text-left" : ""}`}
+          >
+            {previewUrl ? (
+              <img
+                key={previewUrl}
+                src={previewUrl}
+                alt=""
+                onLoad={handleImageLoad}
+                onError={handleImageError}
+                className="h-44 w-full rounded-ui object-contain sm:row-span-3 sm:h-36"
+              />
+            ) : (
+              <Icon
+                name="upload"
+                className="h-8 w-8 justify-self-center text-accent"
+              />
+            )}
+            <label htmlFor="search-image" className="font-bold text-accent">
+              {fileName !== null ? "Cambiar foto" : "Seleccionar foto"}
+            </label>
+            <span id="image-help" className="text-sm text-muted">
+              {!previewUrl && (
+                <span className="mb-1 block text-balance">
+                  Elige una foto con buena luz y rasgos claros.
+                </span>
+              )}
+              JPG, PNG o WebP · Máx. 5 MB
+            </span>
+            {fileName !== null ? (
+              <span className="min-w-0 [overflow-wrap:anywhere] text-sm text-muted">
+                <bdi>{fileName}</bdi>
+              </span>
+            ) : null}
+          </div>
+          <input
+            ref={inputRef}
+            id="search-image"
+            name="image"
+            type="file"
+            accept={acceptedImageTypes.join(",")}
+            onChange={handleFileChange}
+            disabled={isSearching}
+            aria-describedby={`image-help${imageError ? " search-image-error" : ""}`}
+            aria-invalid={imageError ? true : undefined}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
           />
-          <figcaption className="mt-2 break-all text-sm text-muted">
-            {fileName}
-          </figcaption>
+        </div>
+
+        {fileName !== null && previewUrl ? (
           <button
             type="button"
             disabled={isSearching}
             onClick={handleRemoveImage}
             className="text-action mt-1"
           >
-            Quitar imagen
+            Quitar foto
           </button>
-        </figure>
-      ) : null}
+        ) : null}
 
+        {imageError ? (
+          <p
+            id="search-image-error"
+            role="alert"
+            className="mt-4 text-sm text-red-700"
+          >
+            {imageError}
+          </p>
+        ) : null}
+      </AnimatedSection>
+      <div className="mt-4">
+        <button
+          type="button"
+          ref={filterButton}
+          aria-expanded={showFilters}
+          aria-controls="search-geographic-filter"
+          disabled={isSearching}
+          onClick={() => setShowFilters((shown) => !shown)}
+          className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-ui border border-input-border bg-surface px-3 text-left text-sm transition-colors duration-150 enabled:hover:border-accent enabled:hover:bg-soft focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60 aria-expanded:border-accent aria-expanded:bg-soft sm:px-4"
+        >
+          <span className="font-semibold text-ink">Ubicación y radio</span>
+          <span
+            className={`ml-auto text-right ${radiusKm === null ? "text-muted" : "font-semibold text-accent-hover"}`}
+          >
+            {radiusKm === null ? "Sin filtro" : `${radiusKm} km`}
+            {radiusKm !== null &&
+              (reusedCenter || (needsCenter && !showFilters)) && (
+                <span className="block text-xs font-normal sm:inline sm:text-sm">
+                  <span className="hidden sm:inline"> · </span>
+                  {needsCenter ? "Falta el centro" : "Mismo punto"}
+                </span>
+              )}
+          </span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`size-5 shrink-0 text-accent motion-safe:transition-transform motion-safe:duration-200 ${showFilters ? "rotate-180" : ""}`}
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+        <div
+          id="search-geographic-filter"
+          ref={filterPanel}
+          inert={!showFilters}
+          className={`grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-250 motion-safe:ease-out ${showFilters ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+        >
+          <div className="min-h-0 overflow-clip [overflow-clip-margin:6px]">
+            <div className="pt-4">
+              <fieldset disabled={isSearching}>
+                <legend className="text-sm font-semibold">
+                  Radio de búsqueda
+                </legend>
+                <div className="mt-2 grid grid-cols-2 gap-2 min-[400px]:grid-cols-4 sm:grid-cols-5">
+                  {[null, 2, 5, 10, 20].map((radius) => (
+                    <label
+                      key={radius ?? "all"}
+                      className={`flex min-h-11 cursor-pointer items-center justify-center rounded-ui border px-1 text-center text-sm first:col-span-full sm:first:col-span-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${radiusKm === radius ? "border-accent bg-soft font-semibold text-accent-hover inset-ring-1 inset-ring-accent" : "border-input-border bg-surface text-ink hover:border-accent hover:bg-soft"}`}
+                    >
+                      <input
+                        type="radio"
+                        name="radiusSelection"
+                        value={radius ?? "all"}
+                        checked={radiusKm === radius}
+                        onChange={() => selectRadius(radius)}
+                        className="sr-only"
+                      />
+                      {radius === null ? "Sin filtro" : `${radius} km`}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <p
+                ref={centerHelp}
+                tabIndex={-1}
+                className="mt-3 scroll-mt-4 rounded-ui text-sm text-pretty text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                {radiusKm === null
+                  ? "Se incluyen todos los reportes, incluso los que no tienen ubicación."
+                  : coordinates
+                    ? "Solo verás reportes con ubicación confirmada dentro del radio elegido."
+                    : "Usa tu ubicación o confirma un punto en el mapa para buscar dentro de ese radio."}
+              </p>
+              <AnimatedSection>
+                {radiusKm !== null ? (
+                  <LocationPicker
+                    value={coordinates}
+                    onChange={(point) => {
+                      setReusedCenter(false);
+                      handleCoordinatesChange(point);
+                    }}
+                    disabled={isSearching}
+                  />
+                ) : null}
+              </AnimatedSection>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6 grid items-center gap-2 sm:grid-cols-[1fr_auto] sm:gap-6">
+        <p className="text-sm text-muted">
+          La foto se enviará para compararla con los reportes.
+        </p>
+        <button
+          type={needsCenter ? "button" : "submit"}
+          onClick={needsCenter ? chooseCenter : undefined}
+          disabled={
+            checkingPhoto || isSearching || (!needsCenter && !isImageReady)
+          }
+          className="button-primary sm:min-w-40"
+        >
+          {!needsCenter && <Icon name="search" />}
+          {checkingPhoto
+            ? "Revisando…"
+            : needsCenter
+              ? "Elegir centro"
+              : isSearching
+                ? "Buscando…"
+                : "Buscar"}
+        </button>
+      </div>
       {error ? (
-        <p id="search-error" role="alert" className="mt-4 text-sm text-red-700">
+        <p
+          ref={errorRef}
+          tabIndex={-1}
+          role="alert"
+          className="mt-4 text-sm text-red-700"
+        >
           {error}
         </p>
       ) : null}
-
-      <fieldset
-        disabled
-        aria-describedby="search-filters-help"
-        className="mt-6"
-      >
-        <legend className="font-semibold">Filtros de búsqueda</legend>
-        <p id="search-filters-help" className="mt-2 text-sm text-muted">
-          Los filtros de radio y raza aún no están disponibles.
-        </p>
-        <div className="search-filters">
-          <fieldset>
-            <legend className="font-semibold">Radio de búsqueda</legend>
-            <div className="mt-2 grid grid-cols-4 gap-2">
-              {radiusOptions.map((radius) => (
-                <label key={radius} className="cursor-not-allowed">
-                  <input
-                    type="radio"
-                    name="radiusKm"
-                    value={radius}
-                    className="sr-only"
-                  />
-                  <span className="flex min-h-11 items-center justify-center rounded-ui border border-input-border bg-surface px-2 py-2 font-semibold text-muted opacity-50">
-                    {radius} km
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <div>
-            <label htmlFor="search-breed" className="block font-semibold">
-              Raza (opcional)
-            </label>
-            <select
-              id="search-breed"
-              name="breed"
-              className="mt-2 w-full cursor-not-allowed rounded-ui border border-input-border bg-surface px-3 py-3 text-base opacity-50"
-            >
-              <option value="">Cualquier raza</option>
-              {breedOptions.map((breed) => (
-                <option key={breed} value={breed}>
-                  {breed}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </fieldset>
-
-      <p className="mt-6 text-sm text-muted">
-        La foto se envía para compararla con los reportes.
-      </p>
-      <button
-        type="submit"
-        disabled={fileName === null || !isImageReady || isSearching}
-        className="button-primary mt-4"
-      >
-        <Icon name="search" /> {isSearching ? "Buscando…" : "Buscar"}
-      </button>
       <div role="status" aria-live="polite" className="form-feedback">
         {isSearching ? "Comparando la foto con los reportes…" : null}
         {matches?.length === 0
-          ? "No encontramos candidatos para esta búsqueda."
+          ? radiusKm === null
+            ? "No encontramos coincidencias. Prueba con una foto donde se distingan el pelaje y la cara."
+            : "No encontramos coincidencias en ese radio. Quita el filtro y vuelve a buscar en todos los reportes."
           : null}
         {matches && matches.length > 0
-          ? `Posibles coincidencias: ${matches.length}.`
+          ? matches.length === 1
+            ? "Encontramos una posible coincidencia."
+            : `Encontramos ${matches.length} posibles coincidencias.`
           : null}
       </div>
+      {matches?.length === 0 ? (
+        <div className="mt-2 flex flex-wrap gap-x-4">
+          {radiusKm !== null && (
+            <button
+              type="button"
+              className="text-action"
+              onClick={() => {
+                selectRadius(null);
+                filterButton.current?.focus();
+              }}
+            >
+              Quitar filtro de ubicación
+            </button>
+          )}
+          <button
+            type="button"
+            className="text-action"
+            onClick={() => inputRef.current?.click()}
+          >
+            Elegir otra foto
+          </button>
+        </div>
+      ) : null}
       {matches && matches.length > 0 ? (
-        <ol className="mt-4 grid gap-4" aria-label="Posibles coincidencias">
-          {matches.map((match) => (
+        <p className="mt-4 text-sm text-muted">
+          {matches.length > 1 && "Primero verás los perritos más parecidos. "}
+          Revisa los rasgos y el lugar del hallazgo. Una coincidencia no
+          confirma que sea tu perrito.
+        </p>
+      ) : null}
+      {matches && matches.length > 0 ? (
+        <ol
+          className="mt-4 divide-y divide-line"
+          aria-label="Posibles coincidencias"
+        >
+          {matches.map((match, index) => (
             <li
               key={match.id}
-              className="grid items-center gap-4 rounded-ui border border-line p-4 sm:grid-cols-[9rem_minmax(0,1fr)]"
+              className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-4 py-4 first:pt-0 sm:grid-cols-[9rem_minmax(0,1fr)]"
             >
-              <img
-                src={match.imageUrl}
-                alt="Foto del perrito reportado"
-                className="h-40 w-full rounded-ui bg-surface object-contain sm:h-28"
-              />
+              <MatchPhoto src={match.imageUrl} />
               <div className="min-w-0 [overflow-wrap:anywhere]">
-                <p className="font-semibold">{match.location}</p>
-                <p className="mt-1 text-sm text-muted">
-                  Similitud visual: {match.similarity.toFixed(2)}
+                <p className="font-semibold">
+                  <bdi>{match.location.trim() || "Lugar sin especificar"}</bdi>
                 </p>
                 <Link
                   className="text-action"
                   href={`/reportes/${encodeURIComponent(match.id)}`}
                 >
                   Ver reporte
+                  <span className="sr-only">
+                    {" "}
+                    {index + 1} de {matches.length}
+                  </span>
                 </Link>
               </div>
             </li>
