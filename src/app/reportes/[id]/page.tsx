@@ -15,13 +15,7 @@ export default async function ReportPage({
         <Icon name="back" className="h-4 w-4" />
         Volver a buscar
       </Link>
-      <header className="mb-6">
-        <p className="mb-2 flex items-center gap-2 text-sm font-bold text-accent">
-          <Icon name="paw" className="h-4 w-4" />
-          Perrito encontrado
-        </p>
-        <h1 className="page-heading">Detalle del reporte</h1>
-      </header>
+      <h1 className="page-heading">Perrito encontrado</h1>
       <ReportDetail key={id} id={id} />
     </main>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import { ApiError } from "@/services/api.client";
@@ -11,7 +12,10 @@ import type { ReportResponse } from "@/services/reports.api";
 export default function ReportDetail({ id }: { id: string }) {
   const [attempt, setAttempt] = useState(0);
   const [report, setReport] = useState<ReportResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    missing: boolean;
+    message: string;
+  } | null>(null);
   const [imageUnavailable, setImageUnavailable] = useState(false);
 
   useEffect(() => {
@@ -22,11 +26,18 @@ export default function ReportDetail({ id }: { id: string }) {
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          const fallback =
-            error instanceof ApiError && error.status === 404
-              ? "No encontramos ese reporte."
-              : "No pudimos cargar el reporte.";
-          setError(describeApiError(error, fallback));
+          const missing =
+            error instanceof ApiError &&
+            (error.status === 404 || error.code === "report_not_found");
+          setError({
+            missing,
+            message: missing
+              ? "Revisa el enlace o busca otros reportes con una foto de tu perrito."
+              : describeApiError(
+                  error,
+                  "Revisa tu conexión y vuelve a intentarlo.",
+                ),
+          });
         }
       });
 
@@ -39,20 +50,30 @@ export default function ReportDetail({ id }: { id: string }) {
         className="report-detail-state"
         aria-label="Error al cargar el reporte"
       >
-        <h2 className="text-2xl">No pudimos mostrar el reporte</h2>
-        <p role="alert" className="mt-3 text-red-700">
-          {error}
+        <h2 className="text-2xl">
+          {error.missing
+            ? "No encontramos este reporte"
+            : "No pudimos cargar el reporte"}
+        </h2>
+        <p role="alert" className="mt-3 text-muted">
+          {error.message}
         </p>
-        <button
-          type="button"
-          className="button-secondary mt-5"
-          onClick={() => {
-            setError(null);
-            setAttempt((value) => value + 1);
-          }}
-        >
-          Volver a cargar el reporte
-        </button>
+        {error.missing ? (
+          <Link href="/buscar" className="button-primary mt-5 sm:max-w-fit">
+            <Icon name="search" /> Buscar mi perrito
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="button-secondary mt-5"
+            onClick={() => {
+              setError(null);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            Reintentar
+          </button>
+        )}
       </section>
     );
   }
@@ -70,17 +91,28 @@ export default function ReportDetail({ id }: { id: string }) {
     );
   }
 
+  const date = new Date(report.createdAt);
   return (
     <article className="report-detail-layout">
-      <div className="relative grid aspect-[4/3] w-full place-items-center self-start overflow-hidden rounded-ui border border-line bg-surface">
+      <div
+        className={`relative grid w-full place-items-center self-start rounded-ui border border-line bg-surface ${imageUnavailable ? "p-3" : "aspect-[4/3] overflow-hidden"}`}
+      >
         {imageUnavailable ? (
-          <p
-            role="status"
-            className="grid justify-items-center gap-2 p-4 text-center text-muted"
-          >
-            <Icon name="camera" className="h-6 w-6" />
-            Foto no disponible
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-x-3">
+            <p
+              role="status"
+              className="flex items-center gap-2 text-sm text-muted"
+            >
+              <Icon name="camera" /> Foto no disponible
+            </p>
+            <button
+              type="button"
+              className="text-action"
+              onClick={() => setImageUnavailable(false)}
+            >
+              Reintentar foto
+            </button>
+          </div>
         ) : (
           <Image
             src={report.imageUrl}
@@ -94,42 +126,50 @@ export default function ReportDetail({ id }: { id: string }) {
         )}
       </div>
 
-      <div className="report-detail-content grid min-w-0 content-start gap-6 [overflow-wrap:anywhere]">
+      <div className="report-detail-content grid min-w-0 content-start gap-4 [overflow-wrap:anywhere]">
         <section className="report-detail-section">
           <p className="mb-2 text-sm font-bold text-muted">
             Lugar del hallazgo
           </p>
-          <h2 className="text-2xl leading-tight text-ink">{report.location}</h2>
-          <p className="mt-3 text-sm text-muted">
-            Publicado el{" "}
-            <time dateTime={report.createdAt}>
-              {new Date(report.createdAt).toLocaleDateString("es-CL", {
-                day: "numeric",
-                month: "long",
-                year: "numeric",
-              })}
-            </time>
-          </p>
+          <h2 className="text-2xl leading-tight text-ink">
+            <bdi>{report.location.trim() || "Lugar sin especificar"}</bdi>
+          </h2>
+          {Number.isFinite(date.getTime()) && (
+            <p className="mt-2 text-sm text-muted">
+              Publicado el{" "}
+              <time dateTime={report.createdAt}>
+                {date.toLocaleDateString("es-CL", {
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })}
+              </time>
+            </p>
+          )}
         </section>
         <section className="report-detail-section">
           <h2 className="text-xl text-ink">Descripción</h2>
-          <p className="mt-2 whitespace-pre-line">{report.description}</p>
+          <p className="mt-2 whitespace-pre-line">
+            {report.description.trim() || "Sin descripción."}
+          </p>
         </section>
 
         <section className="report-detail-section">
           <h2 className="text-xl text-ink">Contacto del reporte</h2>
           {report.contactName || report.contactPhone ? (
-            <dl className="mt-3 grid gap-3">
+            <dl className="mt-2 flex flex-wrap gap-x-8 gap-y-2 [&>div]:min-w-0">
               {report.contactName ? (
                 <div>
                   <dt className="text-sm font-bold text-muted">Nombre</dt>
-                  <dd>{report.contactName}</dd>
+                  <dd>
+                    <bdi>{report.contactName}</bdi>
+                  </dd>
                 </div>
               ) : null}
               {report.contactPhone ? (
                 <div>
                   <dt className="text-sm font-bold text-muted">Teléfono</dt>
-                  <dd className="mt-1">{report.contactPhone}</dd>
+                  <dd>{report.contactPhone}</dd>
                 </div>
               ) : null}
             </dl>
@@ -146,11 +186,18 @@ export default function ReportDetail({ id }: { id: string }) {
             >
               <Icon name="phone" /> Llamar al contacto
             </a>
-          ) : report.contactName ? (
-            <p className="mt-3 text-sm text-muted">
-              Este reporte no incluye un teléfono de contacto.
-            </p>
-          ) : null}
+          ) : (
+            <>
+              {report.contactName && (
+                <p className="mt-2 text-muted">
+                  Este reporte no incluye teléfono.
+                </p>
+              )}
+              <Link href="/buscar" className="text-action mt-2">
+                Buscar otros reportes
+              </Link>
+            </>
+          )}
         </section>
       </div>
     </article>
