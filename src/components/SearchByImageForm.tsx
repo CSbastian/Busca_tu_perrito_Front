@@ -8,6 +8,65 @@ import LocationPicker from "@/components/LocationPicker";
 import { useSearchForm } from "@/hooks/useSearchForm";
 import { acceptedImageTypes } from "@/validation/image.validation";
 
+import type { BoundingBox } from "@/services/searches.api";
+
+function DogCropThumbnail({
+  imageUrl,
+  bbox,
+  label,
+}: {
+  imageUrl: string;
+  bbox: BoundingBox | null;
+  label: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      const size = 96;
+      canvas.width = size;
+      canvas.height = size;
+      ctx.clearRect(0, 0, size, size);
+
+      const [x1, y1, x2, y2] = bbox ?? [
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+      ];
+      const sw = Math.max(1, x2 - x1);
+      const sh = Math.max(1, y2 - y1);
+      const scale = Math.min(size / sw, size / sh);
+      const dw = sw * scale;
+      const dh = sh * scale;
+      const dx = (size - dw) / 2;
+      const dy = (size - dh) / 2;
+      ctx.drawImage(img, x1, y1, sw, sh, dx, dy, dw, dh);
+    };
+    img.src = imageUrl;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [imageUrl, bbox]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-label={label}
+      className="h-20 w-20 rounded-ui bg-soft object-contain"
+    />
+  );
+}
+
 function MatchPhoto({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
   const size = "h-24 w-full rounded-ui sm:h-28";
@@ -31,6 +90,10 @@ function MatchPhoto({ src }: { src: string }) {
 export default function SearchByImageForm() {
   const [showFilters, setShowFilters] = useState(false);
   const {
+    dogs,
+    selected,
+    selectDog,
+    wholePhoto,
     inputRef,
     fileName,
     previewUrl,
@@ -56,6 +119,10 @@ export default function SearchByImageForm() {
   const centerHelp = useRef<HTMLParagraphElement>(null);
   const [reusedCenter, setReusedCenter] = useState(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const picker = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (dogs) picker.current?.focus();
+  }, [dogs]);
   const needsCenter = radiusKm !== null && !coordinates;
 
   function selectRadius(radius: number | null) {
@@ -258,6 +325,48 @@ export default function SearchByImageForm() {
         </div>
       </div>
 
+      {dogs && previewUrl && (
+        <fieldset
+          ref={picker}
+          tabIndex={-1}
+          disabled={isSearching || checkingPhoto || needsCenter}
+          className="mt-6 min-w-0 rounded-ui border border-input-border p-4"
+        >
+          <legend className="px-2 font-bold">
+            ¿Qué perrito quieres buscar?
+          </legend>
+          <p className="text-sm text-muted">
+            {needsCenter
+              ? "Elige el centro del radio antes de seleccionar."
+              : "Selecciona una foto para buscar ese perrito."}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            {dogs.map((dog, i) => (
+              <button
+                key={dog.detectionIndex}
+                type="button"
+                aria-pressed={selected === dog}
+                onClick={() => selectDog(dog)}
+                className="flex flex-col items-center gap-2 rounded-ui border border-input-border bg-surface p-2 text-sm font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-soft aria-pressed:text-accent disabled:opacity-60"
+              >
+                <DogCropThumbnail
+                  imageUrl={previewUrl}
+                  bbox={dog.bbox}
+                  label=""
+                />
+                Perrito {i + 1}
+                {selected === dog ? " ✓" : ""}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {wholePhoto && matches && (
+        <p role="status" className="mt-4 rounded-ui bg-soft p-3 text-sm">
+          No detectamos un perro con claridad. Comparamos la foto completa.
+          Prueba con otra donde se distinga mejor.
+        </p>
+      )}
       <div className="mt-6 grid items-center gap-2 sm:grid-cols-[1fr_auto] sm:gap-6">
         <p className="text-sm text-muted">
           La foto se enviará para compararla con los reportes.
@@ -266,7 +375,9 @@ export default function SearchByImageForm() {
           type={needsCenter ? "button" : "submit"}
           onClick={needsCenter ? chooseCenter : undefined}
           disabled={
-            checkingPhoto || isSearching || (!needsCenter && !isImageReady)
+            checkingPhoto ||
+            isSearching ||
+            (!needsCenter && (!isImageReady || (!!dogs && !selected)))
           }
           className="button-primary sm:min-w-40"
         >
