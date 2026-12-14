@@ -280,14 +280,21 @@ html {
   margin-top: var(--layout-gap-fields);
   overflow-wrap: anywhere;
 }
-.report-success-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 24px;
-}
-.report-success-actions .button-primary {
-  width: auto;
+@media (prefers-reduced-motion: no-preference) {
+  .home-help::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    height: 0;
+    opacity: 0;
+    transition:
+      height 250ms ease-out,
+      opacity 200ms ease-out,
+      content-visibility 250ms allow-discrete;
+  }
+  .home-help[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
 }
 .button-secondary {
   display: inline-flex;
