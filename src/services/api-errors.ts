@@ -4,6 +4,8 @@ export function describeApiError(error: unknown, fallback: string) {
   if (!(error instanceof ApiError)) return fallback;
 
   switch (error.code) {
+    case "invalid_bbox":
+      return "No pudimos reconocer ese recorte. Elige otro perrito o cambia la foto.";
     case "validation_error":
       return "Revisa los datos e inténtalo de nuevo.";
     case "invalid_image":
