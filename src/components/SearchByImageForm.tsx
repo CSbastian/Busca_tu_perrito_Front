@@ -446,7 +446,7 @@ export default function SearchByImageForm() {
       ) : null}
       {matches && matches.length > 0 ? (
         <ol
-          className="mt-4 divide-y divide-line"
+          className="search-results mt-4 divide-y divide-line"
           aria-label="Posibles coincidencias"
         >
           {matches.map((match, index) => (

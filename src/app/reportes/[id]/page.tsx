@@ -1,3 +1,4 @@
+import PageHeading from "@/components/PageHeading";
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import ReportDetail from "@/components/ReportDetail";
@@ -15,7 +16,7 @@ export default async function ReportPage({
         <Icon name="back" className="h-4 w-4" />
         Volver a buscar
       </Link>
-      <h1 className="page-heading">Perrito encontrado</h1>
+      <PageHeading>Perrito encontrado</PageHeading>
       <ReportDetail key={id} id={id} />
     </main>
   );
