@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { searchReportsByImage } from "@/services/searches.api";
-import type { ReportSearchMatch } from "@/services/searches.api";
+import type {
+  SearchDetection,
+  ReportSearchMatch,
+} from "@/services/searches.api";
 import { describeApiError, isImageApiError } from "@/services/api-errors";
 import { validateImage } from "@/validation/image.validation";
 import type { Coordinates } from "@/types/location";
 
 type SearchSnapshot = {
+  dogs?: SearchDetection[];
+  selected?: SearchDetection;
+  wholePhoto?: boolean;
   file: File | null;
   previewUrl: string | null;
   matches: ReportSearchMatch[] | null;
@@ -41,12 +47,20 @@ function updateSearch(next: SearchSnapshot) {
 
 export function useSearchForm() {
   const inputRef = useRef<HTMLInputElement>(null);
-  const { file, previewUrl, matches, coordinates, radiusKm } =
-    useSyncExternalStore(
-      subscribe,
-      () => search,
-      () => emptySearch,
-    );
+  const {
+    dogs,
+    selected,
+    wholePhoto,
+    file,
+    previewUrl,
+    matches,
+    coordinates,
+    radiusKm,
+  } = useSyncExternalStore(
+    subscribe,
+    () => search,
+    () => emptySearch,
+  );
   const [readyPreview, setReadyPreview] = useState<string | null>(null);
   const isImageReady = previewUrl !== null && readyPreview === previewUrl;
   const [imageError, setImageError] = useState<string | null>(null);
@@ -66,7 +80,14 @@ export function useSearchForm() {
   function clearImage() {
     discardCandidate();
     setCheckingPhoto(false);
-    updateSearch({ ...search, file: null, previewUrl: null, matches: null });
+    updateSearch({
+      ...emptySearch,
+      coordinates,
+      radiusKm,
+      file: null,
+      previewUrl: null,
+      matches: null,
+    });
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -106,7 +127,9 @@ export function useSearchForm() {
     candidate.current = null;
     setCheckingPhoto(false);
     updateSearch({
-      ...search,
+      ...emptySearch,
+      coordinates,
+      radiusKm,
       file: selected,
       previewUrl: url,
       matches: null,
@@ -115,6 +138,11 @@ export function useSearchForm() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (dogs && !selected) return;
+    await runSearch(selected);
+  }
+
+  async function runSearch(dog?: SearchDetection) {
     if (searchInProgress.current || candidate.current) return;
     if (!file || !isImageReady) {
       setImageError("Selecciona una imagen válida antes de buscar.");
@@ -131,16 +159,39 @@ export function useSearchForm() {
     setImageError(null);
     setIsSearching(true);
     setError(null);
-    const pendingSearch = { ...search, matches: null };
+    const pendingSearch = {
+      ...search,
+      selected: dog,
+      wholePhoto: false,
+      matches: null,
+    };
     updateSearch(pendingSearch);
     try {
       const filter =
         radiusKm !== null && coordinates
           ? { ...coordinates, radiusKm }
           : undefined;
-      const results = await searchReportsByImage(file, filter);
+      const results = await searchReportsByImage(
+        file,
+        filter,
+        dog?.bbox ?? undefined,
+      );
       if (search === pendingSearch) {
-        updateSearch({ ...pendingSearch, matches: results });
+        updateSearch(
+          results.requiresSelection
+            ? {
+                ...pendingSearch,
+                dogs: results.detections,
+                selected: undefined,
+              }
+            : {
+                ...pendingSearch,
+                matches: results.matches,
+                wholePhoto:
+                  results.detections.length > 0 &&
+                  results.detections.every((d) => d.bbox === null),
+              },
+        );
       }
     } catch (error) {
       if (isImageApiError(error)) {
@@ -186,6 +237,10 @@ export function useSearchForm() {
   }
 
   return {
+    dogs,
+    selected,
+    wholePhoto,
+    selectDog: runSearch,
     inputRef,
     fileName: file?.name ?? null,
     previewUrl,
